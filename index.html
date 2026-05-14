@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Taskmind</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #fafafa;
+  --toolbar-bg: #fff;
+  --text: #1d1d1f;
+  --text-light: #86868b;
+  --shadow: 0 2px 10px rgba(0,0,0,0.06);
+  --border: #e8e8ed;
+  --accent: #6366f1;
+  --radius: 14px;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  background: var(--bg);
+  overflow: hidden;
+  height: 100vh;
+  display: flex;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- toolbar ---- */
+.toolbar {
+  width: 212px;
+  background: var(--toolbar-bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px;
+  gap: 4px;
+  z-index: 10;
+  box-shadow: 1px 0 0 rgba(0,0,0,0.02);
+}
+.toolbar h1 {
+  font-size: 24px;
+  font-weight: 700;
+  text-align: center;
+  padding: 0 0 18px;
+  letter-spacing: -0.5px;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6, #a78bfa);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.toolbar .divider {
+  height: 1px;
+  background: var(--border);
+  margin: 6px 2px;
+}
+.toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border: none;
+  background: linear-gradient(135deg, var(--btn-from, #6366f1), var(--btn-to, #8b5cf6));
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: 13px;
+  color: #fff;
+  font-weight: 500;
+  font-family: inherit;
+  transition: all 0.25s cubic-bezier(0.25, 0.1, 0.25, 1);
+  position: relative;
+}
+.toolbar button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 15px rgba(99, 102, 241, 0.35);
+}
+.toolbar button:active {
+  transform: scale(0.96);
+  opacity: 0.9;
+}
+.toolbar .zoom-group {
+  display: flex;
+  gap: 2px;
+  padding: 0 2px;
+}
+.toolbar .zoom-group button {
+  flex: 1;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 7px 0;
+  background: linear-gradient(135deg, #8e8e93, #b0b0b5);
+}
+.toolbar .zoom-group button:hover {
+  box-shadow: 0 4px 15px rgba(142, 142, 147, 0.4);
+}
+.toolbar .hint {
+  font-size: 10.5px;
+  color: var(--text-light);
+  margin-top: auto;
+  padding: 12px 8px 4px;
+  line-height: 1.8;
+}
+.toolbar .hint kbd {
+  background: #e8e8ed;
+  border: 1px solid #dcdce0;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-family: inherit;
+  color: var(--text-light);
+}
+
+/* ---- canvas ---- */
+.canvas-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+}
+.canvas-wrap.panning { cursor: grabbing; }
+
+#mindmap-svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---- in-place editor ---- */
+.node-editor {
+  position: absolute;
+  z-index: 100;
+  background: #fff;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  outline: none;
+  padding: 5px 10px;
+  font-size: 14px;
+  font-family: inherit;
+  min-width: 80px;
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.10), 0 8px 32px rgba(0,0,0,0.10);
+  resize: none;
+  overflow: hidden;
+}
+
+/* ---- context menu ---- */
+.context-menu {
+  position: absolute;
+  z-index: 200;
+  background: rgba(255,255,255,0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(0,0,0,0.06);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 rgba(0,0,0,0.02), 0 8px 32px rgba(0,0,0,0.10);
+  padding: 6px;
+  min-width: 170px;
+  display: none;
+}
+.context-menu.show { display: block; }
+.context-menu .item {
+  padding: 7px 12px;
+  cursor: pointer;
+  font-size: 12.5px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-weight: 450;
+  transition: background 0.15s ease;
+}
+.context-menu .item:hover { background: rgba(99, 102, 241, 0.08); }
+.context-menu .item.danger { color: #ff3b30; }
+.context-menu .item.danger:hover { background: rgba(255,59,48,0.06); }
+.context-menu .sep {
+  height: 1px;
+  background: rgba(0,0,0,0.06);
+  margin: 4px 6px;
+}
+
+/* ---- template selector ---- */
+.template-wrap {
+  position: relative;
+}
+.template-btn {
+  width: 100%;
+  justify-content: flex-start;
+}
+.template-dropdown {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  margin-top: 4px;
+  background: #fff;
+  border: 1px solid rgba(0,0,0,0.06);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 rgba(0,0,0,0.02), 0 12px 40px rgba(0,0,0,0.10);
+  padding: 8px;
+  z-index: 200;
+  display: none;
+  min-width: 270px;
+}
+.template-dropdown.show { display: flex; gap: 8px; }
+.template-option {
+  flex: 1;
+  padding: 10px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.2s cubic-bezier(0.25, 0.1, 0.25, 1);
+  background: #f5f5f7;
+}
+.template-option:hover {
+  border-color: rgba(99, 102, 241, 0.35);
+  background: #f4f3ff;
+  transform: scale(1.02);
+}
+.template-option:active { transform: scale(0.97); }
+.template-option.active {
+  border-color: #6366f1;
+  background: #f4f3ff;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+.template-option .thumb {
+  width: 100%;
+  height: 48px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.template-option .thumb svg { width: 100%; height: 100%; }
+.template-option .label {
+  font-size: 12px;
+  color: var(--text);
+  font-weight: 550;
+}
+
+/* ---- task checkbox ---- */
+.mm-cb {
+  cursor: pointer;
+}
+.mm-cb circle {
+  transition: fill 0.2s ease, stroke 0.2s ease, r 0.2s ease;
+}
+.mm-node:hover .mm-cb circle {
+  r: 9.5;
+}
+
+/* ---- node hover float ---- */
+.mm-node-inner {
+  transition: transform 0.2s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+.mm-node:hover .mm-node-inner {
+  transform: translateY(-2px);
+}
+.mm-node:hover .mm-node-inner rect {
+  filter: url(#node-shadow-hover);
+}
+
+</style>
+</head>
+<body>
+
+<div class="toolbar" id="toolbar">
+  <h1>Taskmind</h1>
+
+  <div class="template-wrap">
+    <button class="template-btn" id="template-btn" title="选择布局模板" style="--btn-from:#6366f1;--btn-to:#8b5cf6">
+      🎨 模板
+    </button>
+    <div class="template-dropdown" id="template-dropdown">
+      <div class="template-option active" data-mode="radial">
+        <div class="thumb">
+          <svg viewBox="0 0 80 50"><circle cx="40" cy="25" r="5" fill="#4f46e5"/><line x1="40" y1="25" x2="15" y2="12" stroke="#999" stroke-width="1.5"/><circle cx="12" cy="10" r="3" fill="#666"/><line x1="40" y1="25" x2="15" y2="38" stroke="#999" stroke-width="1.5"/><circle cx="12" cy="40" r="3" fill="#666"/><line x1="40" y1="25" x2="65" y2="12" stroke="#999" stroke-width="1.5"/><circle cx="68" cy="10" r="3" fill="#666"/><line x1="40" y1="25" x2="65" y2="38" stroke="#999" stroke-width="1.5"/><circle cx="68" cy="40" r="3" fill="#666"/></svg>
+        </div>
+        <div class="label">放射状</div>
+      </div>
+      <div class="template-option" data-mode="horizontal">
+        <div class="thumb">
+          <svg viewBox="0 0 80 50"><circle cx="12" cy="25" r="5" fill="#4f46e5"/><line x1="17" y1="25" x2="40" y2="12" stroke="#999" stroke-width="1.5"/><circle cx="43" cy="10" r="3" fill="#666"/><line x1="43" y1="10" x2="60" y2="6" stroke="#ccc" stroke-width="1.5"/><circle cx="63" cy="5" r="2.5" fill="#aaa"/><line x1="43" y1="10" x2="60" y2="16" stroke="#ccc" stroke-width="1.5"/><circle cx="63" cy="17" r="2.5" fill="#aaa"/><line x1="17" y1="25" x2="40" y2="38" stroke="#999" stroke-width="1.5"/><circle cx="43" cy="40" r="3" fill="#666"/></svg>
+        </div>
+        <div class="label">横版树状图</div>
+      </div>
+    </div>
+  </div>
+
+  <button onclick="mindMap.addChild()" title="Tab" style="--btn-from:#4CAF50;--btn-to:#8BC34A">
+    ➕ 添加子节点
+  </button>
+  <button onclick="mindMap.addSibling()" title="Enter" style="--btn-from:#4facfe;--btn-to:#00f2fe">
+    📋 添加兄弟节点
+  </button>
+  <button onclick="mindMap.deleteNode()" title="Delete" style="--btn-from:#f5576c;--btn-to:#ff3b30">
+    🗑️ 删除节点
+  </button>
+
+  <div class="divider"></div>
+
+  <button onclick="mindMap.undo()" style="--btn-from:#ff9f0a;--btn-to:#ff6b5b">
+    ↩️ 撤销 Ctrl+Z
+  </button>
+  <button onclick="mindMap.redo()" style="--btn-from:#4facfe;--btn-to:#5ac8fa">
+    ↪️ 重做 Ctrl+Y
+  </button>
+
+  <div class="divider"></div>
+
+  <div class="zoom-group">
+    <button onclick="mindMap.zoomOut()" title="缩小">−</button>
+    <button onclick="mindMap.zoomReset()" title="重置" style="font-size:12px">100%</button>
+    <button onclick="mindMap.zoomIn()" title="放大">+</button>
+  </div>
+
+  <div class="divider"></div>
+
+  <button onclick="mindMap.saveToFile()" style="--btn-from:#4CAF50;--btn-to:#8BC34A">
+    💾 保存 JSON
+  </button>
+  <button onclick="document.getElementById('load-input').click()" style="--btn-from:#4facfe;--btn-to:#00f2fe">
+    📂 加载 JSON
+  </button>
+  <input type="file" id="load-input" accept=".json" style="display:none" onchange="mindMap.loadFromFile(event)">
+
+  <button onclick="mindMap.exportPNG()" style="--btn-from:#af52de;--btn-to:#6366f1">
+    🖼️ 导出 PNG
+  </button>
+
+  <div class="hint">
+    <div><kbd>Tab</kbd> 加子节点</div>
+    <div><kbd>Enter</kbd> 加兄弟节点</div>
+    <div><kbd>Delete</kbd> 删除</div>
+    <div><kbd>Space</kbd> 折叠/展开</div>
+    <div><kbd>F2</kbd> 编辑文字</div>
+    <div><kbd>滚轮</kbd> 缩放</div>
+    <div><kbd>拖拽</kbd> 平移</div>
+  </div>
+</div>
+
+<div class="canvas-wrap" id="canvas-wrap">
+  <svg id="mindmap-svg"></svg>
+</div>
+
+<div class="context-menu" id="context-menu">
+  <div class="item" data-action="addChild"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>添加子节点</div>
+  <div class="item" data-action="addSibling"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/></svg>添加兄弟节点</div>
+  <div class="item" data-action="edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>编辑</div>
+  <div class="item" data-action="toggleDone"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="9 12 11 14 15 10"/></svg>标记完成/取消</div>
+  <div class="item" data-action="toggleCollapse"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h20"/><path d="M12 2v20"/></svg>折叠/展开</div>
+  <div class="sep"></div>
+  <div class="item danger" data-action="delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>删除</div>
+</div>
+
+<script>
+/**
+ * Mind Map — single-file SVG-based mind mapping tool
+ */
+
+const branchColors = ['#6366f1','#f43f5e','#10b981','#f59e0b','#3b82f6','#8b5cf6','#14b8a6','#f97316'];
+
+let idCounter = Date.now();
+function uid() { return 'n' + (idCounter++); }
+
+// ==================== DATA MODEL ====================
+
+function createNode(text, parent, index) {
+  const node = {
+    id: uid(),
+    text: text || '新节点',
+    children: [],
+    collapsed: false,
+    color: null,       // inherited from root child
+    done: false,        // task completion marker
+    _x: 0, _y: 0,      // computed layout position
+    _w: 120, _h: 40,   // node dimensions
+  };
+  return node;
+}
+
+// ==================== MIND MAP ENGINE ====================
+
+class MindMap {
+  constructor() {
+    this.root = createNode('中心主题');
+    this.selectedId = null;
+    this.undoStack = [];
+    this.redoStack = [];
+
+    // Layout mode
+    this.layoutMode = 'radial';  // 'radial' | 'horizontal'
+
+    // View state
+    this.viewX = 0;    // pan offset
+    this.viewY = 0;
+    this.scale = 1;
+    this._dragging = false;
+    this._dragX = 0;
+    this._dragY = 0;
+
+    // Canvas & SVG
+    this.wrap = document.getElementById('canvas-wrap');
+    this.svg = document.getElementById('mindmap-svg');
+
+    // Hidden input for editing
+    this.editor = null;
+
+    // Context menu
+    this.ctxMenu = document.getElementById('context-menu');
+
+    this.init();
+  }
+
+  init() {
+    this.bindEvents();
+    this.saveState();
+    this.centerRoot();
+    this.render();
+  }
+
+  // ==================== LAYOUT ====================
+
+  centerRoot() {
+    const r = this.wrap.getBoundingClientRect();
+    if (this.layoutMode === 'horizontal') {
+      this.viewX = r.width * 0.18;
+      this.viewY = r.height / 2;
+    } else {
+      this.viewX = r.width / 2;
+      this.viewY = r.height / 2;
+    }
+  }
+
+  /**
+   * Recursively compute (x,y) for each node.
+   * Root at (0,0). Children alternate left/right, each branch grows outward.
+   */
+  layout() {
+    if (this.layoutMode === 'horizontal') { this.layoutHorizontal(); return; }
+
+    const H_GAP = 280;
+    const V_GAP = 30;
+
+    // Total vertical extent of a subtree
+    function subtreeH(node) {
+      if (node.collapsed || node.children.length === 0) return node._h;
+      let h = 0;
+      for (const c of node.children) h += subtreeH(c);
+      return h + V_GAP * (node.children.length - 1);
+    }
+
+    function layoutBranch(node, x, y, dir) {
+      node._x = x;
+      node._y = y;
+      if (node.collapsed || node.children.length === 0) return;
+      const kids = node.children;
+      let totalH = 0;
+      for (const c of kids) totalH += subtreeH(c);
+      totalH += V_GAP * (kids.length - 1);
+      const childX = x + dir * H_GAP;
+      let cursor = y - totalH / 2;
+      for (const child of kids) {
+        const sh = subtreeH(child);
+        cursor += sh / 2;
+        layoutBranch(child, childX, cursor, dir);
+        cursor += sh / 2 + V_GAP;
+      }
+    }
+
+    // Root at origin
+    this.root._x = 0;
+    this.root._y = 0;
+
+    const children = this.root.children;
+    if (children.length === 0) return;
+
+    // Split children into left/right groups (alternating)
+    const left = [];
+    const right = [];
+    children.forEach((c, i) => { (i % 2 === 0 ? right : left).push(c); });
+
+    function layoutSide(group, dirSign) {
+      if (group.length === 0) return;
+      let totalH = 0;
+      for (const c of group) totalH += subtreeH(c);
+      totalH += V_GAP * (group.length - 1);
+      let cursor = this.root._y - totalH / 2;
+      for (const c of group) {
+        const sh = subtreeH(c);
+        cursor += sh / 2;
+        layoutBranch(c, dirSign * H_GAP, cursor, dirSign);
+        cursor += sh / 2 + V_GAP;
+      }
+    }
+
+    layoutSide.call(this, left, -1);
+    layoutSide.call(this, right, 1);
+  }
+
+  layoutHorizontal() {
+    const H_GAP = 260;
+    const V_GAP = 24;
+
+    function subtreeH(node) {
+      if (node.collapsed || node.children.length === 0) return node._h;
+      let h = 0;
+      for (const c of node.children) h += subtreeH(c);
+      return h + V_GAP * (node.children.length - 1);
+    }
+
+    function layoutRight(node, x, y) {
+      node._x = x;
+      node._y = y;
+      if (node.collapsed || node.children.length === 0) return;
+      const kids = node.children;
+      let totalH = 0;
+      for (const c of kids) totalH += subtreeH(c);
+      totalH += V_GAP * (kids.length - 1);
+      const childX = x + H_GAP;
+      let cursor = y - totalH / 2;
+      for (const child of kids) {
+        const sh = subtreeH(child);
+        cursor += sh / 2;
+        layoutRight(child, childX, cursor);
+        cursor += sh / 2 + V_GAP;
+      }
+    }
+
+    this.root._x = 0;
+    this.root._y = 0;
+
+    const children = this.root.children;
+    if (children.length === 0) return;
+
+    if (children.length > 0) {
+      let totalH = 0;
+      for (const c of children) totalH += subtreeH(c);
+      totalH += V_GAP * (children.length - 1);
+      let cursor = this.root._y - totalH / 2;
+      for (const child of children) {
+        const sh = subtreeH(child);
+        cursor += sh / 2;
+        layoutRight(child, H_GAP, cursor);
+        cursor += sh / 2 + V_GAP;
+      }
+    }
+  }
+
+  // ==================== RENDER ====================
+
+  render(opts = {}) {
+    // If only view changed, just update the transform — no full rebuild
+    if (opts.viewOnly && this._cachedContent) {
+      const g = this.svg.querySelector('g.main-group');
+      if (g) {
+        g.setAttribute('transform', `translate(${this.viewX},${this.viewY}) scale(${this.scale})`);
+        return;
+      }
+    }
+
+    this.layout();
+
+    // Collect connections first (rendered behind nodes)
+    const conns = [];
+    const nodes = [];
+    this.collectRender(this.root, null, conns, nodes);
+
+    const content = conns.join('\n') + nodes.join('\n');
+    this._cachedContent = content;
+
+    this.svg.innerHTML = `<defs>
+      <linearGradient id="root-grad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#6366f1"/>
+        <stop offset="100%" stop-color="#8b5cf6"/>
+      </linearGradient>
+      <filter id="node-shadow" x="-20%" y="-12%" width="150%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#000" flood-opacity="0.08"/>
+      </filter>
+      <filter id="node-shadow-sel" x="-20%" y="-12%" width="150%" height="140%">
+        <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#6366f1" flood-opacity="0.22"/>
+      </filter>
+      <filter id="node-shadow-hover" x="-25%" y="-18%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="4" stdDeviation="10" flood-color="#000" flood-opacity="0.12"/>
+      </filter>
+    </defs>
+    <rect width="100%" height="100%" fill="#eeeff2"/>
+    <g class="main-group" transform="translate(${this.viewX},${this.viewY}) scale(${this.scale})">
+    ${content}
+    </g>`;
+  }
+
+  renderViewOnly() {
+    this.render({ viewOnly: true });
+  }
+
+  collectRender(node, parent, conns, nodes) {
+    const CONN = '#a5b4fc';  // soft periwinkle — pairs with root indigo gradient
+    const isRoot = node === this.root;
+    const isSel = node.id === this.selectedId;
+    const hasKids = node.children.length > 0 && !node.collapsed;
+
+    const fontSize = isRoot ? 22 : 17;
+    const textLen = node.text.length;
+    const w = Math.max(isRoot ? 140 : 100, Math.min(360, textLen * fontSize * 0.75 + 60));
+    const h = isRoot ? 64 : 52;
+    node._w = w;
+    node._h = h;
+
+    if (parent) {
+      conns.push(this.renderConnection(parent, node, CONN));
+    }
+
+    const fill = isRoot ? 'url(#root-grad)' : (isSel ? '#f5f3ff' : (node.done ? '#fafafa' : '#fefeff'));
+    const stroke = isRoot ? 'rgba(99,102,241,0.3)' : (isSel ? '#6366f1' : (node.done ? 'rgba(0,0,0,0.04)' : 'rgba(0,0,0,0.08)'));
+    const strokeW = isRoot ? 1.5 : (isSel ? 2 : 1);
+    const filter = isSel ? 'url(#node-shadow-sel)' : (isRoot ? 'url(#node-shadow-hover)' : 'url(#node-shadow)');
+    const rx = isRoot ? h / 2 : 10;
+    const textFill = isRoot ? '#fff' : (node.done ? '#b0b0b5' : '#1d1d1f');
+    const textOpacity = node.done ? 0.65 : 1;
+
+    let collapseHtml = '';
+    if (node.collapsed) {
+      collapseHtml = `<circle cx="${w + 14}" cy="${h/2}" r="8" fill="#fff" stroke="${CONN}" stroke-width="1.5"/>
+        <text x="${w + 14}" y="${h/2 + 1}" text-anchor="middle" font-size="10" fill="${CONN}" style="pointer-events:none">+${node.children.length}</text>`;
+    } else if (hasKids) {
+      collapseHtml = `<circle cx="${w + 14}" cy="${h/2}" r="5.5" fill="#fff" stroke="${CONN}" stroke-width="1.5"/>`;
+    }
+
+    let cbHtml = '';
+    if (node.done) {
+      cbHtml = `<g class="mm-cb">
+        <circle cx="7" cy="7" r="9" fill="#6366f1" stroke="#6366f1" stroke-width="2"/>
+        <polyline points="3.5,7 6,9.5 10.5,4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>`;
+    } else {
+      cbHtml = `<g class="mm-cb">
+        <circle cx="7" cy="7" r="9" fill="#fff" stroke="#6366f1" stroke-width="2"/>
+      </g>`;
+    }
+
+    const td = node.done ? ' text-decoration="line-through"' : '';
+
+    const nodeHtml = `<g class="mm-node" data-id="${node.id}" transform="translate(${node._x - w/2}, ${node._y - h/2})">
+      <g class="mm-node-inner">
+        <rect x="0" y="0" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" filter="${filter}"/>
+        <text x="${w/2}" y="${h/2 + 1}" text-anchor="middle" dominant-baseline="central" font-size="${fontSize}" fill="${textFill}" fill-opacity="${textOpacity}" font-weight="${isRoot ? 600 : 450}"${td} style="pointer-events:none;letter-spacing:0.3px">${this.escapeXml(node.text)}</text>
+        ${cbHtml}
+      </g>
+      ${collapseHtml}
+    </g>`;
+
+    nodes.push(nodeHtml);
+
+    if (!node.collapsed) {
+      for (const c of node.children) {
+        this.collectRender(c, node, conns, nodes);
+      }
+    }
+  }
+
+  renderConnection(parent, child, color) {
+    const px = parent._x;
+    const py = parent._y;
+    const cx = child._x;
+    const cy = child._y;
+    const pw = parent._w / 2;
+    const cw = child._w / 2;
+
+    const dir = cx > px ? 1 : -1;
+    const x0 = px + dir * pw;
+    const y0 = py;
+    const x1 = cx - dir * cw;
+    const y1 = cy;
+
+    // Smooth S-curve
+    const dx = Math.abs(x1 - x0) * 0.4;
+    const cpx0 = x0 + dir * dx;
+    const cpx1 = x1 - dir * dx;
+
+    return `<path d="M${x0},${y0} C${cpx0},${y0} ${cpx1},${y1} ${x1},${y1}" stroke="${color}" stroke-width="2.5" fill="none" opacity="0.55" stroke-linecap="round"/>`;
+  }
+
+  escapeXml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ==================== FIND NODE ====================
+
+  findNode(id, node = this.root) {
+    if (node.id === id) return node;
+    for (const c of node.children) {
+      const found = this.findNode(id, c);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  findParent(id, node = this.root) {
+    for (const c of node.children) {
+      if (c.id === id) return node;
+      const found = this.findParent(id, c);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  findParentAndIndex(id) {
+    function search(parent, node) {
+      for (let i = 0; i < node.children.length; i++) {
+        if (node.children[i].id === id) return { parent: node, index: i };
+        const r = search(node, node.children[i]);
+        if (r) return r;
+      }
+      return null;
+    }
+    return search(null, this.root);
+  }
+
+  // ==================== SELECTION ====================
+
+  selectNode(id) {
+    if (this.selectedId === id) return;
+    this.selectedId = id;
+    this.render();
+  }
+
+  clearSelection() {
+    this.selectedId = null;
+    this.render();
+    this.hideContextMenu();
+  }
+
+  // ==================== MUTATIONS ====================
+
+  addChild() {
+    const parent = this.selectedId ? this.findNode(this.selectedId) : this.root;
+    if (!parent) return;
+    this.saveState();
+    const child = createNode('新节点');
+    parent.children.push(child);
+    if (parent.collapsed) parent.collapsed = false;
+    this.selectedId = child.id;
+    this.render();
+    this.startEdit(child);
+  }
+
+  addSibling() {
+    if (!this.selectedId || this.selectedId === this.root.id) {
+      this.addChild();
+      return;
+    }
+    this.saveState();
+    const pni = this.findParentAndIndex(this.selectedId);
+    if (!pni) return;
+    const node = createNode('新节点');
+    pni.parent.children.splice(pni.index + 1, 0, node);
+    this.selectedId = node.id;
+    this.render();
+    this.startEdit(node);
+  }
+
+  deleteNode() {
+    if (!this.selectedId || this.selectedId === this.root.id) return;
+    this.saveState();
+    const pni = this.findParentAndIndex(this.selectedId);
+    if (!pni) return;
+    pni.parent.children.splice(pni.index, 1);
+    this.selectedId = null;
+    this.render();
+  }
+
+  toggleCollapse() {
+    if (!this.selectedId) return;
+    const node = this.findNode(this.selectedId);
+    if (!node || node.children.length === 0) return;
+    this.saveState();
+    node.collapsed = !node.collapsed;
+    this.render();
+  }
+
+  toggleDone(id) {
+    const node = this.findNode(id);
+    if (!node) return;
+    this.saveState();
+    const newState = !node.done;
+    const setRecursive = (n, state) => {
+      n.done = state;
+      n.children.forEach(c => setRecursive(c, state));
+    };
+    setRecursive(node, newState);
+    this.render();
+  }
+
+  editNode(id) {
+    const node = this.findNode(id);
+    if (!node) return;
+    this.startEdit(node);
+  }
+
+  // ==================== INLINE EDIT ====================
+
+  startEdit(node) {
+    this.removeEditor();
+    // Convert SVG coords to screen coords
+    const sx = (node._x - node._w/2) * this.scale + this.viewX;
+    const sy = (node._y - node._h/2) * this.scale + this.viewY;
+    const sw = node._w * this.scale;
+    const sh = node._h * this.scale;
+
+    const el = document.createElement('textarea');
+    el.className = 'node-editor';
+    el.value = node.text;
+    el.style.left = sx + 'px';
+    el.style.top = sy + 'px';
+    el.style.width = Math.max(sw, 100) + 'px';
+    el.style.height = sh + 'px';
+    el.style.fontSize = Math.max(12, 17 * this.scale) + 'px';
+    this.wrap.appendChild(el);
+    this.editor = el;
+
+    el.focus();
+    el.select();
+
+    const commit = () => {
+      const newText = el.value.trim();
+      if (newText && newText !== node.text) {
+        this.saveState();
+        node.text = newText;
+      }
+      this.removeEditor();
+      this.render();
+    };
+
+    el.addEventListener('blur', commit);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        commit();
+      }
+      if (e.key === 'Escape') {
+        this.removeEditor();
+        this.render();
+      }
+      e.stopPropagation();
+    });
+  }
+
+  removeEditor() {
+    if (this.editor) {
+      this.editor.remove();
+      this.editor = null;
+    }
+  }
+
+  // ==================== UNDO / REDO ====================
+
+  saveState() {
+    const state = JSON.parse(JSON.stringify(this.root));
+    this.undoStack.push(state);
+    this.redoStack = [];
+    // Cap undo stack
+    if (this.undoStack.length > 100) this.undoStack.shift();
+  }
+
+  undo() {
+    if (this.undoStack.length === 0) return;
+    this.redoStack.push(JSON.parse(JSON.stringify(this.root)));
+    this.root = this.undoStack.pop();
+    this.selectedId = null;
+    this.removeEditor();
+    this.render();
+  }
+
+  redo() {
+    if (this.redoStack.length === 0) return;
+    this.undoStack.push(JSON.parse(JSON.stringify(this.root)));
+    this.root = this.redoStack.pop();
+    this.selectedId = null;
+    this.removeEditor();
+    this.render();
+  }
+
+  // ==================== ZOOM ====================
+
+  zoomIn() { this.setScale(this.scale * 1.2); }
+  zoomOut() { this.setScale(this.scale / 1.2); }
+  zoomReset() { this.setScale(1); }
+
+  setScale(s) {
+    this.scale = Math.max(0.1, Math.min(3, s));
+    this.renderViewOnly();
+  }
+
+  // ==================== LAYOUT MODE ====================
+
+  setLayoutMode(mode) {
+    if (this.layoutMode === mode) return;
+    this.layoutMode = mode;
+    this.centerRoot();
+    this.render();
+    // Update active state in dropdown
+    const dropdown = document.getElementById('template-dropdown');
+    if (dropdown) {
+      dropdown.querySelectorAll('.template-option').forEach(opt => {
+        opt.classList.toggle('active', opt.getAttribute('data-mode') === mode);
+      });
+    }
+  }
+
+  // ==================== SAVE / LOAD / EXPORT ====================
+
+  saveToFile() {
+    const cleaned = this.rootToSave(this.root);
+    const blob = new Blob([JSON.stringify(cleaned, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mindmap-' + new Date().toISOString().slice(0,10) + '.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  rootToSave(node) {
+    return {
+      id: node.id,
+      text: node.text,
+      collapsed: node.collapsed,
+      color: node.color,
+      done: node.done,
+      children: node.children.map(c => this.rootToSave(c)),
+    };
+  }
+
+  loadFromFile(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        this.saveState();
+        this.root = this.restoreNode(data);
+        this.selectedId = null;
+        this.removeEditor();
+        this.render();
+      } catch (err) {
+        alert('文件格式错误');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
+
+  restoreNode(data) {
+    return {
+      id: data.id || uid(),
+      text: data.text || '未命名',
+      children: (data.children || []).map(c => this.restoreNode(c)),
+      collapsed: data.collapsed || false,
+      color: data.color || null,
+      done: data.done || false,
+      _x: 0, _y: 0, _w: 120, _h: 40,
+    };
+  }
+
+  exportPNG() {
+    const svgEl = this.svg;
+    const serializer = new XMLSerializer();
+    const svgStr = serializer.serializeToString(svgEl);
+    const canvas = document.createElement('canvas');
+    const rect = this.wrap.getBoundingClientRect();
+    canvas.width = rect.width * 2;
+    canvas.height = rect.height * 2;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(2, 2);
+
+    const img = new Image();
+    const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    img.onload = () => {
+      ctx.fillStyle = '#f0f2f5';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, rect.width, rect.height);
+      URL.revokeObjectURL(url);
+
+      canvas.toBlob((b) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(b);
+        a.download = 'mindmap-' + new Date().toISOString().slice(0,10) + '.png';
+        a.click();
+      }, 'image/png');
+    };
+    img.src = url;
+  }
+
+  // ==================== CONTEXT MENU ====================
+
+  showContextMenu(x, y) {
+    this.ctxMenu.style.left = x + 'px';
+    this.ctxMenu.style.top = y + 'px';
+    this.ctxMenu.classList.add('show');
+  }
+
+  hideContextMenu() {
+    this.ctxMenu.classList.remove('show');
+  }
+
+  startPanning(e) {
+    this.clearSelection();
+    this.removeEditor();
+    this._dragging = true;
+    this._dragX = e.clientX;
+    this._dragY = e.clientY;
+    this.wrap.classList.add('panning');
+  }
+
+  bindEvents() {
+    // Mouse down on SVG — handle node click vs. pan
+    this.svg.addEventListener('mousedown', (e) => {
+      this.hideContextMenu();
+
+      if (e.button !== 0) return;
+
+      const target = e.target.closest('.mm-node');
+      if (!target) {
+        this.startPanning(e);
+        return;
+      }
+
+      const id = target.getAttribute('data-id');
+      if (!id) return;
+
+      const node = this.findNode(id);
+      if (!node) return;
+
+      // Check if click is on the checkbox (top-left corner, local 6,6 r=8)
+      {
+        const rect = target.getBoundingClientRect();
+        const lx = (e.clientX - rect.left) / this.scale;
+        const ly = (e.clientY - rect.top) / this.scale;
+        if (Math.hypot(lx - 7, ly - 7) <= 11) {
+          this.toggleDone(id);
+          return;
+        }
+      }
+
+      this.selectNode(id);
+
+      if (node.children.length === 0) return;
+
+      const rect = target.getBoundingClientRect();
+      const rx = e.clientX - rect.right;
+      if (rx <= 0 || rx >= 24 * this.scale) return;
+
+      this.saveState();
+      node.collapsed = !node.collapsed;
+      this.render();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!this._dragging) return;
+      this.viewX += e.clientX - this._dragX;
+      this.viewY += e.clientY - this._dragY;
+      this._dragX = e.clientX;
+      this._dragY = e.clientY;
+      this.renderViewOnly();
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (this._dragging) {
+        this._dragging = false;
+        this.wrap.classList.remove('panning');
+      }
+    });
+
+    // Wheel zoom
+    this.wrap.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? 0.9 : 1.1;
+      // Zoom centered on cursor
+      const rect = this.wrap.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      const newScale = Math.max(0.1, Math.min(3, this.scale * delta));
+      // Adjust view to keep the point under cursor fixed
+      this.viewX = mx - (mx - this.viewX) * (newScale / this.scale);
+      this.viewY = my - (my - this.viewY) * (newScale / this.scale);
+      this.scale = newScale;
+      this.renderViewOnly();
+    }, { passive: false });
+
+    // Double click
+    this.wrap.addEventListener('dblclick', (e) => {
+      const target = e.target.closest('.mm-node');
+      if (target) {
+        const id = target.getAttribute('data-id');
+        if (id) {
+          // Check if double-click is on checkbox — don't edit
+          const rect = target.getBoundingClientRect();
+          const lx = (e.clientX - rect.left) / this.scale;
+          const ly = (e.clientY - rect.top) / this.scale;
+          if (Math.hypot(lx - 7, ly - 7) <= 11) {
+            return;
+          }
+          this.editNode(id);
+          return;
+        }
+      }
+      // Double click on empty area: add floating child to root
+      this.saveState();
+      const node = createNode('新想法');
+      this.root.children.push(node);
+      this.selectedId = node.id;
+      this.render();
+      this.startEdit(node);
+    });
+
+    // Context menu (right click)
+    this.wrap.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const target = e.target.closest('.mm-node');
+      if (target) {
+        const id = target.getAttribute('data-id');
+        if (id) {
+          this.selectNode(id);
+          this.showContextMenu(e.clientX, e.clientY);
+          return;
+        }
+      }
+      this.hideContextMenu();
+    });
+
+    // Context menu actions
+    this.ctxMenu.addEventListener('click', (e) => {
+      const item = e.target.closest('.item');
+      if (!item) return;
+      const action = item.getAttribute('data-action');
+      this.hideContextMenu();
+      switch (action) {
+        case 'addChild': this.addChild(); break;
+        case 'addSibling': this.addSibling(); break;
+        case 'edit': this.editNode(this.selectedId); break;
+        case 'toggleDone':
+          if (this.selectedId) this.toggleDone(this.selectedId);
+          break;
+        case 'toggleCollapse': this.toggleCollapse(); break;
+        case 'delete': this.deleteNode(); break;
+      }
+    });
+
+    // Click outside context menu hides it
+    document.addEventListener('click', (e) => {
+      if (!this.ctxMenu.contains(e.target)) {
+        this.hideContextMenu();
+      }
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      // Don't intercept if editor is active
+      if (this.editor) return;
+
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        this.addChild();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        this.addSibling();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        this.deleteNode();
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        this.toggleCollapse();
+      } else if (e.key === 'F2') {
+        e.preventDefault();
+        if (this.selectedId) this.editNode(this.selectedId);
+      } else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        if (e.shiftKey) this.redo();
+        else this.undo();
+      } else if (e.key === 'y' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        this.redo();
+      } else if (e.key === 'Escape') {
+        this.clearSelection();
+        this.render();
+      }
+    });
+
+    // Template dropdown
+    const templateBtn = document.getElementById('template-btn');
+    const templateDropdown = document.getElementById('template-dropdown');
+
+    templateBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      templateDropdown.classList.toggle('show');
+    });
+
+    templateDropdown.addEventListener('click', (e) => {
+      const option = e.target.closest('.template-option');
+      if (!option) return;
+      const mode = option.getAttribute('data-mode');
+      if (mode) {
+        this.setLayoutMode(mode);
+        templateDropdown.classList.remove('show');
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!templateBtn.contains(e.target) && !templateDropdown.contains(e.target)) {
+        templateDropdown.classList.remove('show');
+      }
+    });
+
+    // Resize
+    window.addEventListener('resize', () => {
+      this.render();
+    });
+  }
+}
+
+// ==================== BOOT ====================
+
+const mindMap = new MindMap();
+</script>
+
+</body>
+</html>
